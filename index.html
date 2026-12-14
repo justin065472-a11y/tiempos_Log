@@ -1,0 +1,315 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <title>Logística Express</title>
+  <style>
+    :root { --blue:#094780; --green:#27ae60; --orange:#e67e22; --red:#e74c3c; --gray:#7f8c8d; --purple:#8e44ad; }
+    body { margin:0; font-family:sans-serif; background:#f4f7f6; color:#222; }
+    .card { width:100%; max-width:500px; margin:auto; padding:20px; box-sizing:border-box; }
+    .hidden { display:none !important; }
+    input, select { width:100%; padding:12px; margin:8px 0; border-radius:8px; border:1px solid #ddd; font-size:14px; box-sizing:border-box; }
+    .checkbox-container { display:flex; align-items:center; gap:8px; margin:10px 0; font-size:14px; color:var(--blue); }
+    .checkbox-container input { width:auto; margin:0; }
+    button { width:100%; padding:15px; border-radius:8px; border:none; font-weight:bold; cursor:pointer; margin:5px 0; }
+    .btn-blue { background:var(--blue); color:white; }
+    .btn-green { background:var(--green); color:white; }
+    .btn-orange { background:var(--orange); color:white; }
+    .btn-purple { background:var(--purple); color:white; }
+    .cam-container { width:100%; height:220px; background:#000; border-radius:15px; overflow:hidden; }
+    video { width:100%; height:100%; object-fit:cover; }
+    .table-scroll { width:100%; overflow-x:auto; background:white; margin-top:10px; border-radius:8px; }
+    table { width:100%; border-collapse:collapse; font-size:10px; }
+    th, td { padding:8px 4px; border-bottom:1px solid #eee; text-align:left; }
+    .hora-small { display:block; font-size:8px; color:var(--gray); }
+    .overlay { position:fixed; inset:0; background:rgba(255,255,255,.8); display:flex; flex-direction:column; align-items:center; justify-content:center; z-index:1000; }
+    .spinner { border:4px solid #f3f3f3; border-top:4px solid var(--blue); border-radius:50%; width:30px; height:30px; animation:spin 1s linear infinite; }
+    @keyframes spin { to { transform:rotate(360deg); } }
+  </style>
+</head>
+<body onload="inicializarApp()">
+
+<div id="loading" class="overlay hidden"><div class="spinner"></div><p id="loadText">Procesando...</p></div>
+
+<div id="pantallaLogin" class="card">
+  <h2 style="text-align:center; color:var(--blue)">Logística Express</h2>
+  <input type="text" id="logUser" placeholder="Usuario">
+  <input type="password" id="logPass" placeholder="Contraseña">
+  <label class="checkbox-container"><input type="checkbox" id="chkPersist"> Mantener sesión iniciada</label>
+  <button class="btn-blue" onclick="login()">INGRESAR</button>
+  <button style="background:none; color:var(--blue)" onclick="showScreen('pantallaRegistro')">Crear cuenta</button>
+</div>
+
+<div id="pantallaRegistro" class="card hidden">
+  <h2>Nuevo Usuario</h2>
+  <input type="text" id="regUser" placeholder="Usuario">
+  <input type="password" id="regPass" placeholder="Contraseña">
+  <select id="regCD"><option value="">Seleccione CD...</option></select>
+  <button class="btn-blue" onclick="crearCuenta()">REGISTRAR</button>
+  <button onclick="showScreen('pantallaLogin')">VOLVER</button>
+</div>
+
+<div id="menuPrincipal" class="card hidden">
+  <div style="display:flex; justify-content:space-between; align-items:center">
+    <h3 id="txtSede">---</h3>
+    <button onclick="cerrarSesion()" style="width:auto; padding:5px 10px; background:var(--red); color:white; font-size:10px">SALIR</button>
+  </div>
+  <p id="txtUser" style="color:var(--gray); margin-top:0"></p>
+  <button class="btn-blue" onclick="abrirCamara('INGRESO')">📥 INGRESO</button>
+  <button class="btn-blue" onclick="abrirCamara('A RUTA')">🚚 A RUTA</button>
+  <button class="btn-blue" onclick="abrirCamara('SALIDA')">📤 SALIDA</button>
+  <button class="btn-purple" onclick="abrirCamara('LLEGADAS')">🏁 LLEGADAS</button>
+  <button class="btn-orange" onclick="abrirReporte('Mov')">📝 MOVIMIENTOS DEL CD</button>
+  <button class="btn-purple" onclick="abrirReporte('Lleg')">📊 LLEGADAS DEL CD</button>
+</div>
+
+<div id="scanner" class="card hidden">
+  <h3 id="scanTitle"></h3>
+  <button id="btnActivarTemp" class="btn-orange hidden" onclick="mostrarSeccionTermometro()">🌡️ Registrar Temperatura y Termómetro</button>
+
+  <div id="seccionTermometro" class="hidden" style="background:#e8f4f8; padding:12px; border-radius:8px; margin-bottom:10px">
+    <input type="number" id="inputTemp" step="0.1" placeholder="Temperatura °C (ej: -20 o 4.5)">
+    <div class="cam-container" id="containerFotoCam" style="height:160px"><video id="videoFoto" autoplay playsinline muted></video></div>
+    <button id="btnCapturarFoto" class="btn-orange" onclick="capturarFotoTermometro()">📸 Tomar Foto Termómetro</button>
+    <div id="infoFotoOk" class="hidden" style="text-align:center; color:var(--green)">
+      ✔ Foto lista
+      <button onclick="abrirCamaraTermometro()">Volver a tomar foto</button>
+    </div>
+    <button onclick="ocultarSeccionTermometro()">Quitar temperatura</button>
+  </div>
+
+  <div class="cam-container"><video id="video" autoplay playsinline muted></video></div>
+  <div id="qrVal" style="background:#eee; padding:10px; margin:10px 0; border-radius:5px; text-align:center; font-weight:bold; word-break:break-all"></div>
+  <button id="btnGuardar" class="btn-green hidden" onclick="guardarTodo()">CONFIRMAR</button>
+  <button id="btnReset" class="btn-orange hidden" onclick="resetQR()">REINTENTAR</button>
+  <button onclick="salirEscaner()" style="background:var(--gray); color:white">CANCELAR</button>
+</div>
+
+<div id="visorMov" class="card hidden">
+  <h3>Movimientos del CD</h3>
+  <div style="display:flex; gap:5px"><input type="date" id="fInicioMov"><input type="date" id="fFinMov"></div>
+  <button class="btn-blue" onclick="cargarReporte('Mov')">FILTRAR</button>
+  <button onclick="showScreen('menuPrincipal')">VOLVER</button>
+  <div class="table-scroll"><table>
+    <thead><tr><th>Fecha</th><th>Usuario</th><th>CD</th><th>Tipo</th><th>QR</th><th>Temp</th><th>Foto</th></tr></thead>
+    <tbody id="tbodyMov"></tbody>
+  </table></div>
+</div>
+
+<div id="visorLleg" class="card hidden">
+  <h3>Llegadas del CD</h3>
+  <div style="display:flex; gap:5px"><input type="date" id="fInicioLleg"><input type="date" id="fFinLleg"></div>
+  <button class="btn-blue" onclick="cargarReporte('Lleg')">FILTRAR</button>
+  <button onclick="showScreen('menuPrincipal')">VOLVER</button>
+  <div class="table-scroll"><table>
+    <thead><tr><th>Fecha</th><th>Usuario</th><th>CD</th><th>Tipo</th><th>QR</th><th>Temp</th><th>Foto</th></tr></thead>
+    <tbody id="tbodyLleg"></tbody>
+  </table></div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js"></script>
+<script>
+// ===== Conexión con Apps Script =====
+const API_URL = "https://script.google.com/macros/s/AKfycbz1unLiNrA4QqfcAi6W6C5oT1zvrdD4lL-dsN2GES6W6rvobfhyanRF-0pgCIsUq1F2/exec";
+
+async function api(fn, ...args) {
+  const r = await fetch(API_URL, { method: "POST", body: JSON.stringify({ fn, args }) });
+  return r.json();
+}
+
+const $ = id => document.getElementById(id);
+const cargando = si => $("loading").classList.toggle("hidden", !si);
+const limpio = v => String(v ?? "").replace(/[&<>"']/g, c => "&#" + c.charCodeAt(0) + ";");
+
+async function pedir(fn, ...args) {
+  cargando(true);
+  try { return await api(fn, ...args); }
+  catch (e) { alert("Error de conexión: " + e.message); throw e; }
+  finally { cargando(false); }
+}
+
+let currentUser="", currentCD="", mode="", qrDetected="", streamObj=null, streamFotoObj=null, fotoBase64="", turno=0;
+
+function showScreen(id){
+  document.querySelectorAll('.card').forEach(c => c.classList.add('hidden'));
+  $(id).classList.remove('hidden');
+}
+
+async function inicializarApp(){
+  api("getCDOptions").then(cds => {
+    $("regCD").innerHTML = '<option value="">Seleccione CD...</option>' +
+      cds.map(c => `<option value="${limpio(c.nombre)}">${limpio(c.nombre)}</option>`).join("");
+  }).catch(() => alert("No se pudo conectar con el servidor"));
+
+  const session = localStorage.getItem("logistica_session");
+  if(!session) return;
+  const d = JSON.parse(session);
+  if(await pedir("validarUsuarioActivo", d.u)){
+    currentUser=d.u; currentCD=d.c; setMenu();
+  } else {
+    localStorage.removeItem("logistica_session");
+    alert("Usuario no válido o eliminado.");
+  }
+}
+
+async function login(){
+  const u=$("logUser").value, p=$("logPass").value;
+  if(!u || !p) return alert("Complete los campos");
+  const res = await pedir("loginUser", u, p);
+  if(!res.success) return alert(res.msg);
+  currentUser=res.user; currentCD=res.cd;
+  if($("chkPersist").checked) localStorage.setItem("logistica_session", JSON.stringify({u:currentUser, c:currentCD}));
+  setMenu();
+}
+
+function setMenu(){
+  $("txtSede").innerText="📍 " + currentCD;
+  $("txtUser").innerText="👤 " + currentUser;
+  showScreen('menuPrincipal');
+}
+
+function cerrarSesion(){
+  if(confirm("¿Cerrar sesión definitivamente?")){
+    localStorage.removeItem("logistica_session");
+    location.reload();
+  }
+}
+
+async function crearCuenta(){
+  const u=$("regUser").value.trim(), p=$("regPass").value, cd=$("regCD").value;
+  if(!u || !p || !cd) return alert("Complete los campos");
+  const res = await pedir("registerUser", u, p, cd);
+  if(res==="ok") showScreen('pantallaLogin'); else alert(res);
+}
+
+// ===== Cámara =====
+const pedirCamara = () => navigator.mediaDevices.getUserMedia({video:{facingMode:"environment"}});
+const apagar = s => { if(s) s.getTracks().forEach(t => t.stop()); };
+
+async function abrirCamara(tipo){
+  mode=tipo; $("scanTitle").innerText=tipo;
+  detenerCamara();
+  ocultarSeccionTermometro();
+  $("btnActivarTemp").classList.toggle("hidden", tipo !== "SALIDA");
+  showScreen('scanner');
+  resetQR();
+  const miTurno = turno;
+  try {
+    const s = await pedirCamara();
+    if(miTurno !== turno) return apagar(s);
+    streamObj = s; $("video").srcObject = s;
+  } catch(e) { alert("Error cámara QR: " + e.name + ". Revise el permiso de cámara."); }
+}
+
+function detenerCamara(){
+  turno++;
+  apagar(streamObj); streamObj=null;
+  apagar(streamFotoObj); streamFotoObj=null;
+}
+
+function salirEscaner(){ detenerCamara(); showScreen('menuPrincipal'); }
+
+let animacion = 0;
+function resetQR(){
+  qrDetected=""; $("qrVal").innerText="Buscando QR...";
+  $("btnGuardar").classList.add("hidden");
+  $("btnReset").classList.add("hidden");
+  cancelAnimationFrame(animacion);
+  animacion = requestAnimationFrame(tick);
+}
+
+const lienzo = document.createElement("canvas");
+function tick(){
+  if(qrDetected || $("scanner").classList.contains("hidden")) return;
+  const v = $("video");
+  if(v.readyState === v.HAVE_ENOUGH_DATA && v.videoWidth){
+    lienzo.width=v.videoWidth; lienzo.height=v.videoHeight;
+    const ctx=lienzo.getContext("2d", {willReadFrequently:true});
+    ctx.drawImage(v,0,0);
+    const code=jsQR(ctx.getImageData(0,0,lienzo.width,lienzo.height).data, lienzo.width, lienzo.height);
+    if(code && code.data){
+      qrDetected=code.data; $("qrVal").innerText="QR: "+qrDetected;
+      $("btnGuardar").classList.remove("hidden");
+      $("btnReset").classList.remove("hidden");
+      return;
+    }
+  }
+  animacion = requestAnimationFrame(tick);
+}
+
+function mostrarSeccionTermometro(){
+  $("btnActivarTemp").classList.add("hidden");
+  $("seccionTermometro").classList.remove("hidden");
+  abrirCamaraTermometro();
+}
+
+function ocultarSeccionTermometro(){
+  apagar(streamFotoObj); streamFotoObj=null;
+  fotoBase64=""; $("inputTemp").value="";
+  $("seccionTermometro").classList.add("hidden");
+  $("btnActivarTemp").classList.remove("hidden");
+}
+
+function modoFoto(tomada){
+  $("containerFotoCam").classList.toggle("hidden", tomada);
+  $("btnCapturarFoto").classList.toggle("hidden", tomada);
+  $("infoFotoOk").classList.toggle("hidden", !tomada);
+}
+
+async function abrirCamaraTermometro(){
+  fotoBase64=""; modoFoto(false);
+  const miTurno = turno;
+  try {
+    const s = await pedirCamara();
+    if(miTurno !== turno || $("seccionTermometro").classList.contains("hidden")) return apagar(s);
+    apagar(streamFotoObj);
+    streamFotoObj = s; $("videoFoto").srcObject = s;
+  } catch(e) { alert("Error cámara termómetro: " + e.name); }
+}
+
+function capturarFotoTermometro(){
+  const v=$("videoFoto");
+  if(!v.videoWidth) return alert("Espere a que cargue la cámara");
+  const c=document.createElement("canvas");
+  c.width=v.videoWidth; c.height=v.videoHeight;
+  c.getContext("2d").drawImage(v,0,0);
+  fotoBase64=c.toDataURL("image/jpeg", 0.75);
+  apagar(streamFotoObj); streamFotoObj=null;
+  modoFoto(true);
+}
+
+async function guardarTodo(){
+  let temp="", foto="";
+  if(!$("seccionTermometro").classList.contains("hidden")){
+    temp=$("inputTemp").value;
+    if(temp==="") return alert("Debe ingresar la temperatura.");
+    if(!fotoBase64) return alert("Debe capturar la foto del termómetro.");
+    foto=fotoBase64;
+  }
+  const res = await pedir("saveRegistro", currentCD, currentUser, mode, qrDetected, temp, foto);
+  if(res==="ok") salirEscaner(); else alert(res);
+}
+
+// ===== Reportes =====
+function abrirReporte(t){
+  const hoy = new Date().toLocaleDateString('en-CA');
+  $("fInicio"+t).value=hoy; $("fFin"+t).value=hoy;
+  showScreen('visor'+t);
+  cargarReporte(t);
+}
+
+async function cargarReporte(t){
+  const fn = t==="Mov" ? "getReporteGlobal" : "getReporteLlegadas";
+  const data = await pedir(fn, currentCD, $("fInicio"+t).value, $("fFin"+t).value);
+  $("tbody"+t).innerHTML = data.length ? data.map(r => `<tr>
+    <td>${limpio(r.f)}<span class="hora-small">${limpio(r.h)}</span></td>
+    <td>${limpio(r.u)}</td><td>${limpio(r.cd)}</td><td>${limpio(r.t)}</td>
+    <td style="word-break:break-all; font-size:9px">${limpio(r.q)}</td>
+    <td>${r.temp !== "" ? limpio(r.temp)+"°C" : "-"}</td>
+    <td>${String(r.foto).startsWith("https://") ? `<a href="${limpio(r.foto)}" target="_blank">Ver Foto</a>` : "-"}</td>
+  </tr>`).join("") : "<tr><td colspan='7'>Sin registros</td></tr>";
+}
+</script>
+</body>
+</html>
